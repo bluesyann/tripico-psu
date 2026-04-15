@@ -1,7 +1,3 @@
-<p align="center">
-	<img src="docs/pictures/tripico_logo.png" width="130" alt="TriPico PSU Logo"/>
-</p>
-
 <h1 align="center">TriPico PSU</h1>
 
 <p align="center">
@@ -29,27 +25,20 @@ TriPico PSU is a 3-channel instrument built around a Raspberry Pi Pico and dual 
 - **Live voltmeter/ammeter front end** — real-time monitoring with interactive desktop GUI and live charts
 - **Curve tracer** — automated characterization of transistors, diodes, and components using YAML recipe automation
 
+<p align="center">
+<img src="docs/pictures/global_view.jpg" width="400"/>
+</p>
+
 ### Repository Structure
 
 - **[hardware/README.md](hardware/README.md)** — PCB schematic, PCB layout, front-panel design, and wiring integration
 - **[firmware/README.md](firmware/README.md)** — Raspberry Pi Pico firmware (MicroPython async control loop)
 - **[software/README.md](software/README.md)** — Host computer application (interactive GUI + YAML automation)
 
-<img src="docs/pictures/global_view.jpg" width="700"/>
-
-### Picture Insertion Block: Full Build Overview
-
-Use this block when you have a cleaner hero photo than global_view.jpg.
-
-```md
-![TriPico PSU - complete build](docs/pictures/overview_complete_build.jpg)
-```
-
----
 
 ## 🎯 How It Works
 
-The Pico firmware regulates 3 channels independently, continuously reads voltage/current through dual INA3221 sensors, and streams measurements over serial at 115200 baud. On the computer side, you have two modes:
+The Pico firmware regulates 3 channels independently, continuously reads voltage/current through dual INA3221 sensors, and streams measurements over serial. On the computer side, you have two modes:
 
 - **Interactive GUI mode** — real-time control and monitoring with live voltage/current charts
 - **YAML automation mode** — scripted sweeps, static test runs, CSV export, and optional plots

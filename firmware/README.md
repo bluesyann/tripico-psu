@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="../docs/pictures/tripico_logo_firmware.png" width="110" alt="TriPico Firmware Logo"/>
-</p>
-
 <h1 align="center">Firmware Guide</h1>
 <p align="center"><strong>Raspberry Pi Pico + MicroPython</strong></p>
 
@@ -16,6 +12,8 @@
 > Complete control loop and measurement streaming for the Raspberry Pi Pico board.
 
 This firmware orchestrates the core device behavior: 3-channel regulation, continuous measurement through INA3221 sensors, safety relay management, and serial communication with the host computer.
+
+I didn't succeed to have direct serial communication between the board and the host computer. This is due to some limitations related with the way micropython manage serial port. Serial communication is obtained by using a second raspberry pico with a serial probe firmware connected to UART1. This is a little bit overkill, I hope this problem will be sorted with further versions of micropython.
 
 ## Picture Insertion Block: Firmware Context
 
@@ -46,7 +44,7 @@ Specifically, it handles:
   - PWM settings, range mapping, current limits, safety thresholds
 
 - ina3221.py
-  - INA3221 MicroPython driver used for bus voltage and shunt current readings
+  - INA3221 MicroPython driver used for bus voltage and shunt current readings. It's based on the driver ported from CircuitPython by roarnyg (https://github.com/roarnyg/INA3221-Micropython). For some reason the last version on his repo doesn't work on my device so I'm using an old one.
 
 ## 🔌 Hardware Mapping (From Firmware Perspective)
 
@@ -150,11 +148,9 @@ On violation, relay opens and an Alert event is sent to host.
 
 ## Deploy To Pico
 
-## Picture Insertion Block: File Layout On Pico
+Flash the last version of the micropython UF2 file from
+https://www.raspberrypi.com/documentation/microcontrollers/micropython.html
 
-```md
-![Files copied to Pico root](../docs/pictures/fw_files_on_pico_root.jpg)
-```
 
 Copy these files to the Pico filesystem root:
 
@@ -173,6 +169,6 @@ Then reset the board. main.py starts automatically.
 
 ## Debugging Tips
 
-- Open serial logs to verify command parsing and state transitions.
-- Check range selector inputs if current reads as None.
+- Run main.py on the pico from your IDE to see live debug prints.
+- Check client-side logs to verify command parsing and state transitions.
 - Confirm INA3221 wiring/addressing if channels stop reporting.

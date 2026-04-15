@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="../docs/pictures/tripico_logo_hardware.png" width="110" alt="TriPico Hardware Logo"/>
-</p>
-
 <h1 align="center">Hardware Build Guide</h1>
 <p align="center"><strong>PCB + Front Panel + Wiring Integration</strong></p>
 
