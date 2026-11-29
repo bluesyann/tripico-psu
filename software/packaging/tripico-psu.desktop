@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TriPico PSU
+GenericName=Multi-Channel Power Supply
+Comment=Control and characterize the TriPico multi-channel power supply
+Exec=tripico-psu
+Icon=tripico-psu
+Terminal=false
+Categories=Development;Electronics;Science;
+Keywords=power supply;serial;raspberry pico;characterization;

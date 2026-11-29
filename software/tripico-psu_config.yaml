@@ -1,7 +1,7 @@
 setup:
     channels: [a,b,c]
     device: /dev/ttyACM*
-    calibration_folder: /media/Bureau/Electronique/tripico-psu_calibrations
+    calibration_folder: /media/Bureau/SyncData/Electronique/tripico-psu_calibrations
     setpoint: 0
     unit: v
     max_power: 1

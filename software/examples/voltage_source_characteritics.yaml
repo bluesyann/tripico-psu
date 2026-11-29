@@ -1,4 +1,6 @@
 comment: ChA is connected to the positive-terminal of the voltage source. It's connected as a simple ammeter/voltmeter. ChB is connected to the base of a common-emmiter NPN that sinks the current of the power source
+use_offsets: true
+use_coefficients: true
 
 caracs:
   - name: V(I) characteritics

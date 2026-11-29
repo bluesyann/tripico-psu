@@ -8,8 +8,23 @@ import matplotlib.pyplot as plt
 
 plt.ion()  # Enable interactive mode
 
+import argparse
+import logging
 import os
 import signal
+import threading
+from logging.handlers import RotatingFileHandler
+from types import FrameType
+from typing import cast
+
+import app_paths
+import serial_functions as serfn
+import calib_functions as calfn
+
+PLOT_INTERVAL = 1.0  # seconds
+
+CONFIG_FILENAME = "tripico-psu_config.yaml"
+SCHEMA_FILENAME = "validation_schema.yaml"
 
 
 def is_valid_file(parser, arg):
@@ -28,63 +43,69 @@ def is_valid_file(parser, arg):
         return Path(arg)
 
 
-import argparse
+def build_parser() -> argparse.ArgumentParser:
+    """Create the command line parser for the characterization runner."""
+    parser = argparse.ArgumentParser(
+        prog="tripico-psu run-yaml",
+        description="Run voltage sweeps or monitor the multichannel Voltage/Current sensing inteface.",
+    )
+    parser.add_argument(
+        "file",
+        type=lambda x: is_valid_file(parser, x),
+        help="YAML file describing the process.",
+    )
+    parser.add_argument(
+        "-device",
+        type=str,
+        default="/dev/ttyACM0",
+        help="Path to the Raspberry Pico device.",
+    )
+    parser.add_argument(
+        "-baud", type=int, default=115200, help="Baud rate for serial communication."
+    )
+    parser.add_argument(
+        "--calibration-dir",
+        type=Path,
+        default=None,
+        help="Override the calibration folder from the global configuration.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Directory for characterization data and plots (defaults to the YAML file's folder).",
+    )
+    parser.add_argument(
+        "-d", "--debug", action="store_true", help="Activate debug logging."
+    )
+    parser.add_argument(
+        "--no-prompt",
+        action="store_true",
+        help="Don't wait for interactive prompt at the end of a characterization",
+    )
+    return parser
 
-parser = argparse.ArgumentParser(
-    description="Run voltage sweeps or monitor the multichannel Voltage/Current sensing inteface."
-)
-parser.add_argument(
-    "file",
-    type=lambda x: is_valid_file(parser, x),
-    help="YAML file describing the process.",
-)
-parser.add_argument(
-    "-device",
-    type=str,
-    default="/dev/ttyACM0",
-    help="Path to the Raspberry Pico device.",
-)
-parser.add_argument(
-    "-baud", type=int, default=115200, help="Baud rate for serial communication."
-)
-parser.add_argument(
-    "-d", "--debug", action="store_true", help="Activate debug logging."
-)
-parser.add_argument(
-    "--no-prompt",
-    action="store_true",
-    help="Don't wait for interactive prompt at the end of a characterization",
-)
-args = parser.parse_args()
 
+def configure_logging(debug: bool = False) -> None:
+    """Attach rotating-file and stream handlers to the root logger."""
+    level = logging.DEBUG if debug else logging.INFO
 
-import logging
-from logging.handlers import RotatingFileHandler
+    file_handler = RotatingFileHandler(
+        app_paths.log_file("tripico-psu_run_yaml.log"),
+        maxBytes=1 * 1024 * 1024,  # 1MB
+        backupCount=1,
+    )
+    file_handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    )
 
-level = logging.INFO
+    # Stream handler (for terminal output)
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    )
 
-# File handler (as you have it)
-file_handler = RotatingFileHandler(
-    "tripico-psu_run_yaml.log",
-    maxBytes=1 * 1024 * 1024,  # 1MB
-    backupCount=1,
-)
-file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-
-# Stream handler (for terminal output)
-stream_handler = logging.StreamHandler()
-stream_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-
-# Configure logging with both handlers
-logging.basicConfig(
-    level=level,
-    handlers=[file_handler, stream_handler]
-)
-
-import serial_functions as serfn
-import calib_functions as calfn
-
-PLOT_INTERVAL = 1.0  # seconds
+    logging.basicConfig(level=level, handlers=[file_handler, stream_handler], force=True)
 
 
 def validate_yaml(data_file: Path, schema_file: Path) -> bool:
@@ -221,58 +242,108 @@ async def plot_values(channels: list, par: dict, dir: Path):
         await asyncio.sleep(PLOT_INTERVAL)
 
 
-async def main() -> None:
+async def run(args: argparse.Namespace) -> int:
     """Entry point for running the full characterization workflow.
 
     Reads configuration, initializes hardware, executes sweeps/static tests,
     and saves CSV output as configured.
 
     Arguments:
-        - None
+        - args: argparse.Namespace: parsed command line options.
 
     Returns:
-        - None
+        - int: process exit code (0 on success).
     """
     usr_file = args.file
     working_dir = usr_file.parents[0]
 
     # Read global configuration file
-    config_path = Path("tripico-psu_config.yaml")
-    config = yaml.safe_load(config_path.read_text())
+    config_path = app_paths.find_config(CONFIG_FILENAME)
+    try:
+        config = yaml.safe_load(config_path.read_text())
+    except OSError as e:
+        logging.error("✗ Unable to read %s: %s", config_path, e)
+        return 1
     if not config:
         logging.error("✗ Unable to read %s", config_path)
-        return
+        return 1
 
     channels = create_channels(config)
     if not channels:
-        logging.error("✗ No channels were configured. Check pispos_config.yaml")
-        return
+        logging.error("✗ No channels were configured. Check %s", config_path)
+        return 1
+
+    calibration_folder = args.calibration_dir or Path(
+        config["setup"]["calibration_folder"]
+    )
+    data_output_dir = args.output_dir or working_dir
 
     # Validate input YAML file against schema
     usr_input_path = Path(usr_file)
-    validation_schema_path = Path("validation_schema.yaml")
+    validation_schema_path = app_paths.bundled(SCHEMA_FILENAME)
     if not validate_yaml(usr_input_path, validation_schema_path):
-        return
+        return 1
 
     usr_input = yaml.safe_load(usr_input_path.read_text())
+    use_calibration = usr_input.get("use_calibration", True)
+    use_offsets = usr_input.get("use_offsets", use_calibration)
+    use_coefficients = usr_input.get("use_coefficients", use_calibration)
 
     ser = serfn.setup_serial_link(args.device, args.baud)
     if ser is None:
         logging.error("✗ Could not connect to serial device %s", args.device)
-        return
+        return 1
+
+    exit_code = 0
+    stop_requested = threading.Event()
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def signal_handler(_signum: int, _frame: FrameType | None) -> None:
+        stop_requested.set()
+        loop.call_soon_threadsafe(stop_event.set)
+
+    for stop_signal in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(stop_signal, signal_handler)
+        except (NotImplementedError, ValueError):
+            pass
 
     try:
         for carac in usr_input.get("caracs", []):
             logging.info("ℹ️ Running characterization: %s", carac.get("name"))
 
-            range_index = serfn.wait_until_panel_ready(ser, carac["init"])
-            calibration_folder = Path(config["setup"]["calibration_folder"])
-            calfn.load_calibration_files(range_index, channels, calibration_folder)
+            range_index = serfn.wait_until_panel_ready(
+                ser, carac["init"], stop_requested
+            )
+            if stop_requested.is_set():
+                serfn.initialize_channels(None, ser)
+                break
+            if range_index is None:
+                logging.error("✗ Could not determine the ammeter range")
+                continue
+
+            calfn.load_calibration_files(
+                range_index,
+                channels,
+                calibration_folder,
+                load_offsets=use_offsets,
+                load_coefficients=use_coefficients,
+            )
 
             serfn.initialize_channels(carac["init"], ser)
+            if stop_requested.is_set():
+                serfn.initialize_channels(None, ser)
+                break
+
+            for channel in channels:
+                for key in ("v_data", "i_data", "t_data", "sp_data"):
+                    channel[key].clear()
 
             events = []
-            tasks = [asyncio.create_task(serfn.read_serial_loop(ser, events, channels))]
+            tasks: list[asyncio.Task[object]] = [
+                asyncio.create_task(serfn.read_serial_loop(ser, events, channels))
+            ]
             if "sweep" in carac:
                 tasks.append(asyncio.create_task(serfn.run_sweep(carac["sweep"], ser)))
             elif "static" in carac:
@@ -286,24 +357,12 @@ async def main() -> None:
 
             for chart in carac.get("plots", []):
                 tasks.append(
-                    asyncio.create_task(plot_values(channels, chart, working_dir))
+                    asyncio.create_task(plot_values(channels, chart, data_output_dir))
                 )
 
-            stop_event = asyncio.Event()
-            loop = asyncio.get_running_loop()
-
-            def signal_handler() -> None:
-                logging.info("ℹ️ Signal received, stopping tasks...")
-                stop_event.set()
-
-            for s in (signal.SIGINT, signal.SIGTERM):
-                try:
-                    loop.add_signal_handler(s, signal_handler)
-                except NotImplementedError:
-                    pass
-
+            stop_task: asyncio.Task[object] = asyncio.create_task(stop_event.wait())
             _, pending = await asyncio.wait(
-                tasks + [asyncio.create_task(stop_event.wait())],
+                [*tasks, stop_task],
                 return_when=asyncio.FIRST_COMPLETED,
             )
 
@@ -314,15 +373,20 @@ async def main() -> None:
 
             for task in pending:
                 task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
+            pending_tasks = cast(list[asyncio.Task[object]], list(pending))
+            await asyncio.gather(*pending_tasks, return_exceptions=True)
 
             serfn.initialize_channels(None, ser)
 
             if "datafile" in carac:
                 data_df = get_channel_time_series(channels)
-                output_path = working_dir / carac["datafile"]
+                output_path = data_output_dir / carac["datafile"]
+                output_path.parent.mkdir(parents=True, exist_ok=True)
                 data_df.to_csv(output_path, index=False)
                 logging.info("✓ Results saved to %s", output_path)
+
+            if stop_requested.is_set():
+                break
 
             if not args.no_prompt:
                 try:
@@ -334,10 +398,27 @@ async def main() -> None:
 
     except Exception as e:
         logging.error("✗ Unexpected failure in main: %s", e)
+        exit_code = 1
 
     finally:
         serfn.close_serial_link(ser)
 
+    return exit_code
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse arguments, configure logging and run the characterization.
+
+    Arguments:
+        - argv: list[str] | None: argument list, defaults to ``sys.argv[1:]``.
+
+    Returns:
+        - int: process exit code.
+    """
+    args = build_parser().parse_args(argv)
+    configure_logging(args.debug)
+    return asyncio.run(run(args))
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(main())

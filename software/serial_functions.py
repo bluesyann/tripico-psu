@@ -2,6 +2,7 @@ import serial
 import asyncio
 import numpy as np
 from time import sleep
+import threading
 
 import logging
 
@@ -62,7 +63,9 @@ def close_serial_link(ser: serial.Serial) -> None:
             logging.error(f"Error closing serial port: {e}")
 
 
-def get_current_config(ser: serial.Serial) -> dict:
+def get_current_config(
+    ser: serial.Serial, stop_requested: threading.Event | None = None
+) -> dict:
     """Ask the Pico for current panel and relay status.
 
     Arguments:
@@ -75,7 +78,12 @@ def get_current_config(ser: serial.Serial) -> dict:
     safe_write(ser, "USER PANEL STATE")
 
     for _ in range(10):
+        if stop_requested is not None and stop_requested.is_set():
+            return {"communicating": False, "cancelled": True}
+
         while ser.in_waiting > 0:
+            if stop_requested is not None and stop_requested.is_set():
+                return {"communicating": False, "cancelled": True}
             line = ser.readline().decode("utf-8").strip()
             if line.startswith("STATE"):
                 logging.debug("STATE line: %s", line)
@@ -92,6 +100,8 @@ def get_current_config(ser: serial.Serial) -> dict:
                 except Exception as e:
                     logging.error("✗ Error parsing board state: %s", e)
                     logging.error("✗ Line content: %s", line)
+                if stop_requested is not None and stop_requested.is_set():
+                    return {"communicating": False, "cancelled": True}
         sleep(SLOW_LOOP_TIME)
 
     return {"communicating": False}
@@ -121,7 +131,11 @@ def main_button_ready(init: dict, relays_powered: bool) -> bool:
     return True
 
 
-def wait_until_panel_ready(ser: serial.Serial, init: dict) -> int|None:
+def wait_until_panel_ready(
+    ser: serial.Serial,
+    init: dict,
+    stop_requested: threading.Event | None = None,
+) -> int | None:
     """Wait until panel switches match desired configuration in a `carac` section.
 
     Arguments:
@@ -135,7 +149,12 @@ def wait_until_panel_ready(ser: serial.Serial, init: dict) -> int|None:
     range_index = None
 
     while not ready:
-        board_state = get_current_config(ser)
+        if stop_requested is not None and stop_requested.is_set():
+            return None
+
+        board_state = get_current_config(ser, stop_requested)
+        if board_state.get("cancelled"):
+            return None
         logging.debug("Current board state: %s", board_state)
 
         if not board_state.get("communicating", False):
@@ -357,12 +376,14 @@ def read_serial_values(ser: serial.Serial, events: list, channels: list) -> None
             sp_val = float("nan")
 
         try:
+            i_bias = 0.0
             if channel.get("i_offset") is not None:
                 df = channel["i_offset"]
-                i_bias = np.interp(
-                    v_val, df["v"].values, df["i"].values, left=0, right=0
-                )
-                i_val = (i_val - i_bias) * channel.get("i_coef", 1.0)
+                # Clamp to the nearest calibrated endpoint outside the measured
+                # voltage span, otherwise the correction would drop to zero and
+                # leave a discontinuity at the edges of the offset table.
+                i_bias = np.interp(v_val, df["v"].values, df["i"].values)
+            i_val = (i_val - i_bias) * channel.get("i_coef", 1.0)
         except Exception as e:
             logging.warning(
                 "Error applying calibration for channel %s: %s", chan_name, e

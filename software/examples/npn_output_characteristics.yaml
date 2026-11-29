@@ -1,5 +1,6 @@
 comment: BJT NPN curve tracer - base on chA through a 10k resistor, emmiter on chB and collector on chC
-#calibration folder: /media/Bureau/Electronique/iv_calibrations
+use_offsets: true
+use_coefficients: true
 
 caracs:
   - name: BJT NPN

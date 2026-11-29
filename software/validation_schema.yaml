@@ -12,6 +12,12 @@ properties:
   calibration_folder:
     type: string
     minLength: 1
+  use_calibration:
+    type: boolean
+  use_offsets:
+    type: boolean
+  use_coefficients:
+    type: boolean
   caracs:
     type: array
     minItems: 1
@@ -48,9 +54,12 @@ properties:
               maxItems: 3
               items:
                 type: object
-                required: [Name, control]
+                required: [control]
                 properties:
                   Name:
+                    type: string
+                    pattern: "^[a-zA-Z0-9]+$"
+                  name:
                     type: string
                     pattern: "^[a-zA-Z0-9]+$"
                   control:
@@ -64,6 +73,13 @@ properties:
                     type: number
                     minimum: -1000
                     maximum: 1000
+                oneOf:
+                  - required: [Name]
+                    not:
+                      required: [name]
+                  - required: [name]
+                    not:
+                      required: [Name]
         static:
           type: object
           required: [duration]

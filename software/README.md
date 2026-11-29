@@ -25,20 +25,31 @@ This software provides two complementary modes for interacting with the hardware
 
 **Two Operating Modes**:
 
-- Interactive GUI mode via tripico-psu_gui.py
-- YAML automation mode via tripico-psu_run_yaml.py
+- Interactive GUI mode via gui_app.py
+- YAML automation mode via yaml_runner.py
 
 ## 📚 Files Overview
 
-- tripico-psu_gui.py
+- gui_app.py
 	- Desktop GUI for live monitoring and manual channel control
 	- Connects over serial to the Pico firmware
 	- Displays real-time voltage/current charts and channel states
 
-- tripico-psu_run_yaml.py
+- yaml_runner.py
 	- CLI runner for scripted characterization workflows
 	- Validates YAML inputs against validation_schema.yaml
 	- Executes sweeps/static runs, writes CSV, optionally saves plots
+
+- cli.py
+	- Single entry point used by the packaged executable
+	- Dispatches to the GUI (default) or to `run-yaml`
+
+- tripico-psu_gui.py / tripico-psu_run_yaml.py
+	- Thin backward-compatible wrappers around the two modules above
+
+- app_paths.py
+	- Resolves config, schema, examples and log locations
+	- Works identically from source and from a frozen bundle
 
 - serial_functions.py
 	- Serial protocol helpers (send commands, parse incoming data)
@@ -55,6 +66,9 @@ This software provides two complementary modes for interacting with the hardware
 
 - examples/
 	- Example characterization files for transistor and source testing
+
+- tripico-psu.spec, build_appimage.sh, packaging/
+	- PyInstaller spec and AppImage packaging assets
 
 ## 🐍 Python Environment Setup
 
@@ -79,6 +93,62 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ```
+
+## 📦 Standalone Build (AppImage)
+
+A single-file, dependency-free build for Debian and other Linux distributions
+is produced with PyInstaller (`--onedir`) wrapped into an AppImage.
+
+### Build prerequisites
+
+```bash
+sudo apt install python3-venv python3-tk python3-dev file wget
+```
+
+### Build
+
+```bash
+./build_appimage.sh
+```
+
+Output: `dist/TriPico_PSU-x86_64.AppImage`
+
+### Run
+
+```bash
+chmod +x dist/TriPico_PSU-x86_64.AppImage
+
+# GUI (default)
+./dist/TriPico_PSU-x86_64.AppImage
+
+# YAML characterization runner
+./dist/TriPico_PSU-x86_64.AppImage run-yaml examples/npn_output_characteristics.yaml -device /dev/ttyACM0
+```
+
+### Notes
+
+- **glibc is not bundled.** Build on the *oldest* Debian release you want to
+	support; a binary built on Debian 13 will not run on Debian 12. To target an
+	older base, build inside a container, e.g.
+	`docker run --rm -v "$PWD/..":/src -w /src/software python:3.11-bookworm ./build_appimage.sh`.
+- **Serial permissions are unchanged**: the user still needs to be in the
+	`dialout` group to access `/dev/ttyACM*`.
+- Expect roughly 200–300 MB because of pandas, numpy, scipy and matplotlib.
+
+### Configuration lookup in the packaged app
+
+`tripico-psu_config.yaml` is shipped inside the bundle, but an external copy
+takes precedence. Search order:
+
+1. `$TRIPICO_PSU_CONFIG` (explicit path)
+2. `./tripico-psu_config.yaml` in the current working directory
+3. `~/.config/tripico-psu/tripico-psu_config.yaml`
+4. Next to the AppImage
+5. The bundled default
+
+Logs are written to `~/.local/state/tripico-psu/` when running the packaged
+application (the bundle itself is read-only), and to the working directory when
+running from source.
 
 ## ⚙️ Configuration
 
@@ -108,7 +178,7 @@ You can use one of the existing screenshots first, then replace with your own la
 ```
 
 ```bash
-python tripico-psu_gui.py
+python gui_app.py
 ```
 
 Workflow:
@@ -117,6 +187,9 @@ Workflow:
 2. Click Connect.
 3. Per channel, set value/unit/max power and click Update.
 4. Watch live charts and status fields.
+5. On the **Setup** tab, click **Run YAML sweep...** and select a recipe. The GUI releases its serial connection while the runner is active, shows its log output, then reconnects automatically when the run ends. Use **Stop YAML run** to request cancellation.
+6. In **Calibration**, choose the calibration folder, check the ten offset/coefficient files, and run either calibration recipe. Offset calibration disables existing corrections; coefficient calibration applies offset files but skips previous coefficient files. New calibration data is saved in the selected folder.
+7. Use the **Power Supply** tab for channel controls, sampling rate, chart window, and live graphs.
 
 Expected channel status messages include:
 
@@ -139,13 +212,15 @@ Expected channel status messages include:
 ```
 
 ```bash
-python tripico-psu_run_yaml.py examples/npn_output_characteristics.yaml -device /dev/ttyACM0 -baud 115200
+python yaml_runner.py examples/npn_output_characteristics.yaml -device /dev/ttyACM0 -baud 115200
 ```
 
 Useful options:
 
 - -d / --debug: verbose logging
 - --no-prompt: do not wait for Enter between characterizations
+- --calibration-dir PATH: override the calibration folder used to load corrections
+- --output-dir PATH: save characterization data and plots in a chosen directory instead of beside the recipe
 
 The runner will:
 

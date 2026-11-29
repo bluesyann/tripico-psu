@@ -1,0 +1,139 @@
+comment: Three channels connected together, no load
+use_offsets: false
+use_coefficients: false
+
+caracs:
+  - name: zero-current calibration on ammeter range 4
+    datafile: offsets_i_noload_range4.dat
+    init:
+        range: 4
+        voffset: 0
+        sampling: 50
+        channels:
+          - name: a
+            control: v
+          - name: b
+            control: nc
+          - name: c
+            control: nc
+    sweep:
+        channel: a
+        start: 0
+        stop: 10
+        step: 0.1
+        timestep: 0.1
+    plots:
+      - name: Currents with no load
+        file: offsets_i_noload_range4_currents.png
+        x: va
+        xlabel: Voltage (V)
+        y: [ia, ib, ic]
+        ylabel: Currents (mA)
+
+  - name: zero-current calibration on ammeter range 3
+    datafile: offsets_i_noload_range3.dat
+    init:
+        range: 3
+        voffset: 0
+        sampling: 50
+        channels:
+          - name: a
+            control: v
+          - name: b
+            control: nc
+          - name: c
+            control: nc
+    sweep:
+        channel: a
+        start: 0
+        stop: 10
+        step: 0.1
+        timestep: 0.1
+    plots:
+      - name: Currents with no load
+        file: offsets_i_noload_range3_currents.png
+        x: va
+        xlabel: Voltage (V)
+        y: [ia, ib, ic]
+        ylabel: Currents (mA)
+        
+  - name: zero-current calibration on ammeter range 2
+    datafile: offsets_i_noload_range2.dat
+    init:
+        range: 2
+        voffset: 0
+        sampling: 50
+        channels:
+          - name: a
+            control: v
+          - name: b
+            control: nc
+          - name: c
+            control: nc
+    sweep:
+        channel: a
+        start: 0
+        stop: 10
+        step: 0.1
+        timestep: 0.1
+    plots:
+      - name: Currents with no load
+        file: offsets_i_noload_range2_currents.png
+        x: va
+        xlabel: Voltage (V)
+        y: [ia, ib, ic]
+        ylabel: Currents (mA)
+
+  - name: zero-current calibration on ammeter range 1
+    datafile: offsets_i_noload_range1.dat
+    init:
+        range: 1
+        voffset: 0
+        sampling: 50
+        channels:
+          - name: a
+            control: v
+          - name: b
+            control: nc
+          - name: c
+            control: nc
+    sweep:
+        channel: a
+        start: 0
+        stop: 10
+        step: 0.1
+        timestep: 0.1
+    plots:
+      - name: Currents with no load
+        file: offsets_i_noload_range1_currents.png
+        x: va
+        xlabel: Voltage (V)
+        y: [ia, ib, ic]
+        ylabel: Currents (mA)
+
+  - name: zero-current calibration on ammeter range 0
+    datafile: offsets_i_noload_range0.dat
+    init:
+        range: 0
+        voffset: 0
+        sampling: 50
+        channels:
+          - name: a
+            control: v
+          - name: b
+            control: nc
+          - name: c
+            control: nc
+    sweep:
+        channel: a
+        start: 0
+        stop: 10
+        step: 0.1
+        timestep: 0.1
+    plots:
+      - name: Currents with no load
+        file: offsets_i_noload_range0_currents.png
+        x: va
+        xlabel: Voltage (V)
+        y: [ia, ib, ic]
+        ylabel: Currents (mA)
