@@ -18,6 +18,8 @@ datas = [
 hiddenimports = [
     "matplotlib.backends.backend_tkagg",
     "matplotlib.backends.backend_agg",
+    # Pillow's native Tk bridge imports this helper at runtime.
+    "PIL._tkinter_finder",
     # pyserial resolves its platform backend lazily.
     "serial.serialposix",
     "serial.tools.list_ports",
