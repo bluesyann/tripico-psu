@@ -3,6 +3,8 @@ from tkinter import filedialog, ttk
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from pathlib import Path
+import os
+import shutil
 import subprocess
 import sys
 import queue
@@ -18,6 +20,7 @@ from logging.handlers import RotatingFileHandler
 
 level = logging.INFO
 CONFIG_FILENAME = "tripico-psu_config.yaml"
+YAML_PICKER_TITLE = "Select YAML characterization"
 
 #: Global configuration, populated by `main()` before the GUI is built.
 config: dict = {}
@@ -37,14 +40,14 @@ COLORS = {
     "neutral_bg": "#e6ecef",
 }
 OFFSET_CALIBRATION_FILES = tuple(
-    f"offsets_i_noload_range{range_index}.dat" for range_index in range(5)
+    f"offsets_i_noload_range{range_index}.csv" for range_index in range(5)
 )
 COEFFICIENT_CALIBRATION_FILES = (
-    "coeffs_i_R0.0204k_range0.dat",
-    "coeffs_i_R0.15k_range1.dat",
-    "coeffs_i_R1.0k_range2.dat",
-    "coeffs_i_R10.08k_range3.dat",
-    "coeffs_i_R100.7k_range4.dat",
+    "coeffs_i_R0.0204k_range0.csv",
+    "coeffs_i_R0.15k_range1.csv",
+    "coeffs_i_R1.0k_range2.csv",
+    "coeffs_i_R10.08k_range3.csv",
+    "coeffs_i_R100.7k_range4.csv",
 )
 
 
@@ -87,6 +90,7 @@ class RealTimeGUI:
         self.device_var: tk.StringVar | None = None
         self.connection_status: ttk.Label | None = None
         self.yaml_process: subprocess.Popen[str] | None = None
+        self._yaml_picker_process: subprocess.Popen[bytes] | None = None
         self.yaml_run_file: Path | None = None
         self.yaml_stop_requested = False
         self.yaml_reader_thread: threading.Thread | None = None
@@ -666,6 +670,11 @@ class RealTimeGUI:
         logging.info("Shutting down GUI gracefully...")
         # Prevent further callbacks
         self._running = False
+        if self._yaml_picker_process is not None:
+            try:
+                self._yaml_picker_process.terminate()
+            except OSError as e:
+                logging.warning("Could not close the system file picker: %s", e)
         # Try to close serial port if open
         try:
             if self.ser is not None:
@@ -967,6 +976,21 @@ class RealTimeGUI:
         )
         self.stop_yaml_button.pack(fill=tk.X, padx=10, pady=4)
 
+        self.show_yaml_output_button = ttk.Button(
+            parent,
+            text="Show YAML log",
+            command=self.show_yaml_output,
+            state=tk.DISABLED,
+        )
+        self.show_yaml_output_button.pack(fill=tk.X, padx=10, pady=4)
+
+        self.show_calibration_button = ttk.Button(
+            parent,
+            text="Show calibration",
+            command=self.show_calibration,
+        )
+        self.show_calibration_button.pack(fill=tk.X, padx=10, pady=4)
+
         self.yaml_status = ttk.Label(
             parent,
             text="No YAML run",
@@ -1117,6 +1141,8 @@ class RealTimeGUI:
                 )
 
     def run_calibration(self, recipe_name: str) -> None:
+        if self._yaml_picker_process is not None:
+            return
         if self.require_live_connection() is None:
             return
 
@@ -1136,10 +1162,78 @@ class RealTimeGUI:
         recipe = app_paths.examples_dir() / recipe_name
         self.select_and_run_yaml(recipe, output_dir=self.calibpath)
 
+    def select_yaml_file(self) -> None:
+        initial_dir = app_paths.examples_dir()
+        zenity = shutil.which("zenity") if sys.platform.startswith("linux") else None
+        if zenity:
+            env = os.environ.copy()
+            if app_paths.is_frozen():
+                original_library_path = env.pop("LD_LIBRARY_PATH_ORIG", None)
+                if original_library_path is None:
+                    env.pop("LD_LIBRARY_PATH", None)
+                else:
+                    env["LD_LIBRARY_PATH"] = original_library_path
+            try:
+                self._yaml_picker_process = subprocess.Popen(
+                    [
+                        zenity,
+                        "--file-selection",
+                        "--modal",
+                        f"--title={YAML_PICKER_TITLE}",
+                        f"--filename={initial_dir}/",
+                        "--file-filter=YAML files | *.yaml *.yml",
+                        "--file-filter=All files | *",
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    env=env,
+                )
+            except OSError as e:
+                logging.warning("Could not open the system file picker: %s", e)
+            else:
+                self.run_yaml_button.config(state=tk.DISABLED)
+                self.root.after(100, self.poll_yaml_picker)
+                return
+
+        self.select_yaml_file_with_tk(initial_dir)
+
+    def select_yaml_file_with_tk(self, initial_dir: Path) -> None:
+        selected_file = filedialog.askopenfilename(
+            parent=self.root,
+            title=YAML_PICKER_TITLE,
+            initialdir=initial_dir,
+            filetypes=(("YAML files", "*.yaml *.yml"), ("All files", "*")),
+        )
+        if selected_file:
+            self.select_and_run_yaml(Path(selected_file))
+
+    def poll_yaml_picker(self) -> None:
+        process = self._yaml_picker_process
+        if process is None:
+            return
+        if process.poll() is None:
+            self.root.after(100, self.poll_yaml_picker)
+            return
+
+        stdout, stderr = process.communicate()
+        self._yaml_picker_process = None
+        self.run_yaml_button.config(state=tk.NORMAL)
+        if process.returncode == 0:
+            selected_file = stdout.removesuffix(b"\n")
+            if selected_file:
+                self.select_and_run_yaml(Path(os.fsdecode(selected_file)))
+            return
+        if process.returncode == 1 and not stdout:
+            if stderr:
+                logging.warning("System file picker reported: %s", os.fsdecode(stderr).strip())
+            return
+        logging.warning("System file picker failed: %s", os.fsdecode(stderr).strip())
+        self.select_yaml_file_with_tk(app_paths.examples_dir())
+
     def select_and_run_yaml(
         self, yaml_file: Path | None = None, output_dir: Path | None = None
     ) -> None:
-        if self.yaml_process is not None:
+        if self.yaml_process is not None or self._yaml_picker_process is not None:
             return
 
         connection = self.require_live_connection()
@@ -1148,15 +1242,8 @@ class RealTimeGUI:
         port, baud = connection
 
         if yaml_file is None:
-            selected_file = filedialog.askopenfilename(
-                parent=self.root,
-                title="Select YAML characterization",
-                initialdir=app_paths.examples_dir(),
-                filetypes=(("YAML files", "*.yaml *.yml"), ("All files", "*")),
-            )
-            if not selected_file:
-                return
-            yaml_file = Path(selected_file)
+            self.select_yaml_file()
+            return
 
         yaml_file = yaml_file.resolve()
         if not yaml_file.is_file():
@@ -1239,8 +1326,8 @@ class RealTimeGUI:
             daemon=True,
         )
         self.yaml_reader_thread.start()
-        self.calibration_panel.pack_forget()
-        self.yaml_output_frame.pack(fill=tk.BOTH, expand=True)
+        self.show_yaml_output()
+        self.show_yaml_output_button.config(state=tk.NORMAL)
         self.yaml_output.config(state=tk.NORMAL)
         self.yaml_output.delete("1.0", tk.END)
         self.yaml_output.config(state=tk.DISABLED)
@@ -1248,11 +1335,20 @@ class RealTimeGUI:
         self.tabs.tab(self.power_tab, state="disabled")
         self.run_yaml_button.config(state=tk.DISABLED)
         self.stop_yaml_button.config(state=tk.NORMAL)
+        self.show_calibration_button.config(state=tk.DISABLED)
         self.connect_button.config(state=tk.DISABLED)
         self.yaml_status.config(
             text=f"Running {yaml_file.name}...", style="StatusGood.TLabel"
         )
         self.root.after(100, self.poll_yaml_run)
+
+    def show_yaml_output(self) -> None:
+        self.calibration_panel.pack_forget()
+        self.yaml_output_frame.pack(fill=tk.BOTH, expand=True)
+
+    def show_calibration(self) -> None:
+        self.yaml_output_frame.pack_forget()
+        self.calibration_panel.pack(fill=tk.BOTH, expand=True)
 
     def read_yaml_output(self, process: subprocess.Popen[str]) -> None:
         if process.stdout is None:
@@ -1299,8 +1395,8 @@ class RealTimeGUI:
         self.yaml_reader_thread = None
         self.tabs.tab(self.power_tab, state="normal")
         self.stop_yaml_button.config(state=tk.DISABLED)
-        self.yaml_output_frame.pack_forget()
-        self.calibration_panel.pack(fill=tk.BOTH, expand=True)
+        if was_stopped or return_code == 0:
+            self.show_calibration()
         self.refresh_calibration_files()
         # Pick up any calibration file the run has just written
         self.reload_channel_calibration()

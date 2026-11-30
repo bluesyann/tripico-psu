@@ -4,7 +4,7 @@ use_coefficients: false
 
 caracs:
   - name: current correction on ammeter range 0
-    datafile: coeffs_i_R0.0204k_range0.dat
+    datafile: coeffs_i_R0.0204k_range0.csv
     init:
         range: 0
         voffset: 0
@@ -30,7 +30,7 @@ caracs:
         y: [ia, ib, ic]
         ylabel: Currents (mA)
   - name: current correction on ammeter range 1
-    datafile: coeffs_i_R0.15k_range1.dat
+    datafile: coeffs_i_R0.15k_range1.csv
     init:
         range: 1
         voffset: 0
@@ -56,7 +56,7 @@ caracs:
         y: [ia, ib, ic]
         ylabel: Currents (mA)
   - name: current correction on ammeter range 2
-    datafile: coeffs_i_R1.0k_range2.dat
+    datafile: coeffs_i_R1.0k_range2.csv
     init:
         range: 2
         voffset: 0
@@ -82,7 +82,7 @@ caracs:
         y: [ia, ib, ic]
         ylabel: Currents (mA)
   - name: current correction on ammeter range 3
-    datafile: coeffs_i_R10.08k_range3.dat
+    datafile: coeffs_i_R10.08k_range3.csv
     init:
         range: 3
         voffset: 0
@@ -108,7 +108,7 @@ caracs:
         y: [ia, ib, ic]
         ylabel: Currents (mA)
   - name: current correction on ammeter range 4
-    datafile: coeffs_i_R100.7k_range4.dat
+    datafile: coeffs_i_R100.7k_range4.csv
     init:
         range: 4
         voffset: 0

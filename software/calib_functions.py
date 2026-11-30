@@ -29,7 +29,7 @@ def load_calibration_files(
         ch["i_coef"] = 1.0
 
     if load_offsets:
-        calfile = dir / f"{OFFSETS_I_FILENAME}{range_index}.dat"
+        calfile = dir / f"{OFFSETS_I_FILENAME}{range_index}.csv"
         logging.info(f"ℹ️ Trying to read offset file {calfile}...")
         df = pd.DataFrame()
         try:
@@ -61,7 +61,7 @@ def load_calibration_files(
         try:
             for f in dir.iterdir():
                 if f.name.startswith(COEFFS_I_FILENAME) and f.name.endswith(
-                    f"range{range_index}.dat"
+                    f"range{range_index}.csv"
                 ):
                     R = f.name.split("_")[2][1:-1]
                     logging.info(f"✓ Found a file for R={R} kOmhs ({f.name})")

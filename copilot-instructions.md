@@ -80,7 +80,7 @@ python run_carac.py input_config.yaml -d
 - **Logging Symbols**: Use ✓ ✗ ⚠ ℹ️ ⏳ for consistent log messages
 - **Channel Naming**: Channels named 'a', 'b', 'c' (lowercase single letters)
 - **Data Export**: CSV format with columns ['t', 'va', 'ia', 'spa', 'vb', 'ib', 'spb', ...]
-- **Calibration Files**: Named like 'offsets_i_noload_range{0-4}.dat', 'coeffs_i_R{value}_range{0-4}.dat'
+- **Calibration Files**: Named like 'offsets_i_noload_range{0-4}.csv', 'coeffs_i_R{value}_range{0-4}.csv'
 - **Signal Handling**: Graceful shutdown via SIGINT/SIGTERM with task cancellation
 
 ## Common Tasks

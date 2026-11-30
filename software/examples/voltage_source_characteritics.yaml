@@ -4,7 +4,7 @@ use_coefficients: true
 
 caracs:
   - name: V(I) characteritics
-    datafile: test.dat
+    datafile: test.csv
     init:
         range: 0
         voffset: 0

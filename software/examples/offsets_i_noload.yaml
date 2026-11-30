@@ -4,7 +4,7 @@ use_coefficients: false
 
 caracs:
   - name: zero-current calibration on ammeter range 4
-    datafile: offsets_i_noload_range4.dat
+    datafile: offsets_i_noload_range4.csv
     init:
         range: 4
         voffset: 0
@@ -31,7 +31,7 @@ caracs:
         ylabel: Currents (mA)
 
   - name: zero-current calibration on ammeter range 3
-    datafile: offsets_i_noload_range3.dat
+    datafile: offsets_i_noload_range3.csv
     init:
         range: 3
         voffset: 0
@@ -58,7 +58,7 @@ caracs:
         ylabel: Currents (mA)
         
   - name: zero-current calibration on ammeter range 2
-    datafile: offsets_i_noload_range2.dat
+    datafile: offsets_i_noload_range2.csv
     init:
         range: 2
         voffset: 0
@@ -85,7 +85,7 @@ caracs:
         ylabel: Currents (mA)
 
   - name: zero-current calibration on ammeter range 1
-    datafile: offsets_i_noload_range1.dat
+    datafile: offsets_i_noload_range1.csv
     init:
         range: 1
         voffset: 0
@@ -112,7 +112,7 @@ caracs:
         ylabel: Currents (mA)
 
   - name: zero-current calibration on ammeter range 0
-    datafile: offsets_i_noload_range0.dat
+    datafile: offsets_i_noload_range0.csv
     init:
         range: 0
         voffset: 0

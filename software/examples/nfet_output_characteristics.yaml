@@ -4,7 +4,7 @@ use_coefficients: true
 
 caracs:
   - name: N-FET
-    datafile: test.dat
+    datafile: test.csv
     init:
         range: 1
         voffset: 5

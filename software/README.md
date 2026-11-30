@@ -187,7 +187,7 @@ Workflow:
 2. Click Connect.
 3. Per channel, set value/unit/max power and click Update.
 4. Watch live charts and status fields.
-5. On the **Setup** tab, click **Run YAML sweep...** and select a recipe. The GUI releases its serial connection while the runner is active, shows its log output, then reconnects automatically when the run ends. Use **Stop YAML run** to request cancellation.
+5. On the **Setup** tab, click **Run YAML sweep...** and select a recipe. On Linux, the GUI uses the system file picker through `zenity` when available; otherwise it falls back to the Tk file chooser. The GUI releases its serial connection while the runner is active, shows its log output, then reconnects automatically when the run ends. The log remains visible after a failed run; use **Show YAML log** and **Show calibration** to switch views. The next run clears the previous log. Use **Stop YAML run** to request cancellation.
 6. In **Calibration**, choose the calibration folder, check the ten offset/coefficient files, and run either calibration recipe. Offset calibration disables existing corrections; coefficient calibration applies offset files but skips previous coefficient files. New calibration data is saved in the selected folder.
 7. Use the **Power Supply** tab for channel controls, sampling rate, chart window, and live graphs.
 
